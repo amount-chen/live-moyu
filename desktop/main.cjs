@@ -6,6 +6,7 @@ const {promisify} = require('node:util');
 const {randomUUID} = require('node:crypto');
 const {encode, decoder} = require('./framing.cjs');
 const {Controller} = require('./controller.cjs');
+const Shortcuts = require('./shortcuts.js');
 const run = promisify(execFile);
 const HOST = 'com.livemoyu.bridge';
 const smoke = process.argv.includes('--smoke-test');
@@ -15,6 +16,7 @@ let win, tray, helper, controller, config = {}, configFile, previousWindow = nul
 let appMessage = '', bridgeConnected = false, lastPong = 0;
 let shortcutError = '';
 let helperReady = false;
+let emotePanelOpen = false, panelOrigin = null, panelAtOpen = null;
 const localRequests = new Map();
 const root = app.isPackaged ? process.resourcesPath : path.join(__dirname, '..');
 const nativeRoot = app.isPackaged ? path.join(root, 'native') : path.join(root, 'native', 'bin');
@@ -26,10 +28,32 @@ else {
   app.whenReady().then(start).catch(error => {appMessage = error.message; console.error(error.message); app.quit();});
 }
 function state() {return {...controller?.state, busy: !!controller?.pending, uncertain: !!controller?.uncertain,
-  shortcut: config.shortcut || 'Control+Alt+B', theme: config.theme === 'dark' ? 'dark' : 'light', compact: config.compact === true, appMessage, shortcutError, extensionRoot};}
+  emotePanel: emotePanelOpen, catalogLoading: !!controller?.catalogRequest,
+  shortcut: config.shortcut || 'Control+Alt+B', emoteShortcut: emoteShortcut(), theme: config.theme === 'dark' ? 'dark' : 'light', compact: config.compact === true, appMessage, shortcutError, extensionRoot};}
+function emoteShortcut() {
+  try {return Shortcuts.normalize(config.emoteShortcut || 'Control+E');} catch {return 'Control+E';}
+}
 function publish() {if (win && !win.isDestroyed()) win.webContents.send('state', state());}
 function save() {fs.writeFileSync(configFile, JSON.stringify(config, null, 2));}
+function setEmotePanel(open) {
+  if (typeof open !== 'boolean') throw new Error('无效窗口状态');
+  if (open === emotePanelOpen) return state();
+  const bounds = win.getBounds();
+  let next;
+  if (open) {panelOrigin = bounds; next = {...bounds, width: 360, height: 400};}
+  else next = {...panelOrigin, x: panelOrigin.x + bounds.x - panelAtOpen.x, y: panelOrigin.y + bounds.y - panelAtOpen.y};
+  const area = screen.getDisplayMatching(next).workArea;
+  next.width = Math.min(next.width, area.width); next.height = Math.min(next.height, area.height);
+  next.x = Math.max(area.x, Math.min(next.x, area.x + area.width - next.width));
+  next.y = Math.max(area.y, Math.min(next.y, area.y + area.height - next.height));
+  emotePanelOpen = open;
+  win.setBounds(next);
+  if (open) panelAtOpen = win.getBounds();
+  else {config.position = {x: next.x, y: next.y}; save(); panelOrigin = panelAtOpen = null;}
+  publish(); return state();
+}
 function toggleCompact() {
+  if (emotePanelOpen) setEmotePanel(false);
   const compact = config.compact !== true;
   const width = compact ? 320 : 460, height = compact ? 64 : 380;
   const bounds = win.getBounds();
@@ -77,6 +101,7 @@ async function reveal() {
 }
 async function hide() {
   if (!win) return;
+  if (emotePanelOpen) setEmotePanel(false);
   if (win.isFocused() && previousWindow?.hwnd) {
     const handle = win.getNativeWindowHandle();
     const expected = handle.length === 8 ? handle.readBigUInt64LE().toString() : handle.readUInt32LE().toString();
@@ -96,12 +121,23 @@ async function installBridge() {
   return {ok: true, message: appMessage};
 }
 function registerShortcut(value) {
-  if (typeof value !== 'string' || value.length > 70 || !/^(?:(?:Control|Ctrl|Alt|Shift)\+){1,3}(?:[A-Z0-9]|F(?:[1-9]|1[0-9]|2[0-4]))$/.test(value)) throw new Error('快捷键格式示例：Control+Alt+B');
-  if (globalShortcut.isRegistered(value)) return;
-  if (!globalShortcut.register(value, reveal)) throw new Error('快捷键已被其他程序占用，请换一个组合');
-  if (config.shortcut && config.shortcut !== value) globalShortcut.unregister(config.shortcut);
-  config.shortcut = value; save(); publish();
+  value = Shortcuts.normalize(value);
+  if (value === emoteShortcut()) throw new Error('唤起快捷键不能与表情界面快捷键相同。');
+  const registered = globalShortcut.isRegistered(value), previous = {...config};
+  if (!registered && !globalShortcut.register(value, reveal)) throw new Error('快捷键已被其他程序占用，请换一个组合');
+  config.shortcut = value;
+  try {save();} catch {config = previous; if (!registered) globalShortcut.unregister(value); throw new Error('快捷键保存失败，已保留原设置。');}
+  if (previous.shortcut && Shortcuts.normalize(previous.shortcut) !== value) globalShortcut.unregister(previous.shortcut);
   shortcutError = ''; publish();
+}
+function saveEmoteShortcut(value) {
+  value = Shortcuts.normalize(value);
+  if (value === Shortcuts.normalize(config.shortcut || 'Control+Alt+B')) throw new Error('表情界面快捷键不能与唤起快捷键相同。');
+  if (value === 'Control+R') throw new Error('Ctrl+R 已用于刷新表情，请换一个组合。');
+  if (value === 'Alt+F4') throw new Error('Alt+F4 已用于关闭窗口，请换一个组合。');
+  const previous = {...config}; config.emoteShortcut = value;
+  try {save();} catch {config = previous; throw new Error('快捷键保存失败，已保留原设置。');}
+  publish();
 }
 async function start() {
   configFile = path.join(app.getPath('userData'), 'settings.json');
@@ -129,7 +165,7 @@ async function start() {
   win.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   win.on('close', event => {if (!app.isQuitting) {event.preventDefault(); hide();}});
   let moved;
-  win.on('moved', () => {clearTimeout(moved); moved = setTimeout(() => {const [x,y] = win.getPosition(); config.position = {x,y}; save();}, 300);});
+  win.on('moved', () => {clearTimeout(moved); moved = setTimeout(() => {if (emotePanelOpen) return; const [x,y] = win.getPosition(); config.position = {x,y}; save();}, 300);});
   helper = spawn(bridgePath, ['--server'], {windowsHide: true, stdio: ['pipe', 'pipe', 'ignore']});
   const parse = decoder(message => {
     if (message.scope === 'browser') {
@@ -155,11 +191,15 @@ async function start() {
   tray.on('double-click', reveal);
   try {registerShortcut(config.shortcut || 'Control+Alt+B');} catch (error) {shortcutError = error.message;}
   const handlers = {
+    'emote-panel': (_event, open) => setEmotePanel(open),
+    'emote-list': () => controller.loadEmotes(),
+    'send-emote': (_event, id, revision) => controller.sendEmote(id, revision),
     'toggle-compact': () => toggleCompact(),
     'toggle-theme': () => toggleTheme(),
     state: () => state(), send: (_event, text) => controller.send(text), hide: () => hide(),
     acknowledge: () => {controller.uncertain = false; publish(); return state();},
-    shortcut: (_event, value) => {try {registerShortcut(value); return {ok: true};} catch (error) {return {ok: false, message: error.message};}},
+    shortcut: (_event, value) => {try {registerShortcut(value); return {ok: true, value: config.shortcut};} catch (error) {return {ok: false, message: error.message};}},
+    'emote-shortcut': (_event, value) => {try {saveEmoteShortcut(value); return {ok: true, value: emoteShortcut()};} catch (error) {return {ok: false, message: error.message};}},
     'install-bridge': () => installBridge().catch(error => ({ok: false, message: error.message})),
     'open-extension': () => shell.openPath(extensionRoot)
   };

@@ -1,5 +1,5 @@
 (() => {
-  const token = crypto.randomUUID();
+  const token = globalThis.__liveMoyuDocumentToken ||= crypto.randomUUID();
   const seen = new Set();
   let busy = false;
   const room = () => location.origin + location.pathname.replace(/\/$/, '');

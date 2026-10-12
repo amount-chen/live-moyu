@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>直播摸鱼 · 表情发送验证</title><link rel="stylesheet" href="test.css"></head>
+<body><h1>表情发送验证</h1><p class="muted">独立验证工具 · 不需要启动桌面程序</p>
+<section><strong id="room">尚未绑定</strong><p id="url"></p><p id="notice" role="status"></p><button id="list">读取网页表情列表（不发送）</button><p class="muted">会打开后台网页的表情面板，仅支持已有权限的独立图片表情。首次加载扩展后请刷新直播页，再点击扩展图标绑定。</p></section>
+<section><label for="group">表情包</label><select id="group"></select><div id="grid" aria-label="可选表情"></div><p id="selection">请选择一个表情；点击这里只会选中，不会发送。</p><img id="preview" hidden alt="选中表情预览" referrerpolicy="no-referrer" crossorigin="anonymous"></section>
+<section><label for="scenario">测试场景</label><select id="scenario"><option value="background">后台标签页</option><option value="covered">Edge 被工作窗口遮挡</option><option value="minimized">Edge 最小化</option></select><p class="muted">点击下方按钮后有 10 秒切换窗口。最小化场景请同时最小化直播窗口与本验证窗口。测试期间不要手动在直播页发送弹幕。</p><div class="actions"><button id="send" disabled>10 秒后发送选中的表情一次</button><button id="cancel" disabled>取消</button></div><p id="result" role="status"></p></section>
+<section id="verdict" hidden><strong>请回直播间核对，再记录结果</strong><p>服务器接受不保证所有观众可见；记录结果不会重新发送。</p><div class="actions"><button data-verdict="confirmed">看到了正确的图片表情</button><button data-verdict="not-seen">没有看到</button><button data-verdict="uncertain">无法确定</button></div></section>
+<section><button id="export">导出验证记录</button><span id="count"></span><p class="muted">记录包含直播间地址、所选表情标识和名称、场景、时间、服务器判断及人工结果，不含 Cookie、账号资料或聊天正文。仅本次浏览器会话保留。关闭本窗口不会取消倒计时。</p></section>
+<script src="test.js"></script></body></html>

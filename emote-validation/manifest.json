@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "直播摸鱼 · 表情发送验证",
+  "version": "0.1.0",
+  "description": "手动验证直播间图片表情后台发送，观察网页响应并记录人工结果。",
+  "permissions": ["activeTab", "storage"],
+  "host_permissions": ["https://live.bilibili.com/*"],
+  "background": {"service_worker": "background.js"},
+  "action": {"default_title": "绑定当前直播间并打开表情验证"},
+  "content_scripts": [
+    {"matches": ["https://live.bilibili.com/*"], "js": ["protocol.js", "observer.js"], "run_at": "document_start", "world": "MAIN"},
+    {"matches": ["https://live.bilibili.com/*"], "js": ["protocol.js", "page.js"], "run_at": "document_idle"}
+  ],
+  "content_security_policy": {"extension_pages": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://*.hdslb.com; connect-src 'none'; object-src 'none'"}
+}

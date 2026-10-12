@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "直播摸鱼 · 悬浮输入连接器",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "连接 Windows 悬浮输入框与用户绑定的 B 站直播标签页。",
   "permissions": [
     "nativeMessaging",
@@ -25,7 +25,9 @@
       ],
       "js": [
         "response.js",
-        "observer.js"
+        "observer.js",
+        "emote-protocol.js",
+        "emote-observer.js"
       ],
       "run_at": "document_start",
       "world": "MAIN"
@@ -35,7 +37,9 @@
         "https://live.bilibili.com/*"
       ],
       "js": [
-        "page.js"
+        "page.js",
+        "emote-protocol.js",
+        "emote-page.js"
       ],
       "run_at": "document_idle"
     }
